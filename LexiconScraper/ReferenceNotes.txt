@@ -1,0 +1,1 @@
+﻿.//p (starting from that div) → grabs every <p> inside it — so all three paragraphs, but not text sitting outside <p> tags like the infobox table content
