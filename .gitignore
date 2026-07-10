@@ -39,7 +39,7 @@ Desktop.ini
 # NuGet
 *.nupkg
 *.snupkg
-packages/
+packages                                                
 
 # Compiled code
 *.dll

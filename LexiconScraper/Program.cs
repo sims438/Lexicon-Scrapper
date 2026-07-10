@@ -34,17 +34,24 @@ try
         //for links
         var linkNodes = contentDiv?.SelectNodes(".//a[@href]");
         List<string> links = new List<string>();
+        List<string> fullLinks = new List<string>();
         if(linkNodes != null)
         {
             foreach(var linkNode in linkNodes )
             {
                 string href = linkNode.GetAttributeValue("href", "");
-                links.Add(href);
+                if(href.StartsWith("/wiki/") && !href.Contains(":"))
+                {
+                    string temp = $"https://en.wikipedia.org{href}";
+                    fullLinks.Add(href);
+                }               
             }
         }
+
         Console.WriteLine($"Title: {title}");
         Console.WriteLine($"Content: {bodyText.ToString().Substring(0, 50)}");
         Console.WriteLine($"Total Links = {links.Count}");
+
 
 
     }
