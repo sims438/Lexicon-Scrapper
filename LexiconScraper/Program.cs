@@ -1,67 +1,85 @@
-﻿using System.Net.Http;
+﻿using LexiconScraper;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using System.Net.Http;
 using System.Text;
-// See https://aka.ms/new-console-template for more information
-HttpClient client = new HttpClient();
-client.DefaultRequestHeaders.Add("User-Agent",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
-try
+using HtmlAgilityPack;
+
+var builder = Host.CreateApplicationBuilder(args); 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(connectionString));
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
 {
-    string url = "https://en.wikipedia.org/wiki/Software_engineering";
-    var response= await client.GetAsync(url);
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    if(response.IsSuccessStatusCode)
+    HttpClient client = new HttpClient();
+    client.DefaultRequestHeaders.Add("User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+
+    try
     {
-        var html = await response.Content.ReadAsStringAsync();
-        Console.WriteLine($"Recived HTML! it's length is :{html.Length}");
-        //we add the html doc here in a structured manner
-        var doc = new HtmlAgilityPack.HtmlDocument();   
-        doc.LoadHtml(html);
-        //we choose var here bcs title node could be empty
-        var titleNode = doc.DocumentNode.SelectSingleNode("//h1[@id='firstHeading']");
-        string title = titleNode?.InnerText.Trim()??"No title found";
+        string url = "https://en.wikipedia.org/wiki/Software_engineering";
+        var response = await client.GetAsync(url);
 
-        var contentDiv = doc.DocumentNode.SelectSingleNode("//div[@id='mw-content-text']");
-        var paragraphNodes = contentDiv?.SelectNodes(".//p");
+        if (response.IsSuccessStatusCode)
+        {
+            var html = await response.Content.ReadAsStringAsync();
+            Console.WriteLine($"Received HTML! Length: {html.Length}");
 
-        var bodyText = new StringBuilder();
-        if(paragraphNodes != null)
-        {
-            foreach( var paragraphNode in paragraphNodes )
+            var doc = new HtmlDocument();
+            doc.LoadHtml(html);
+
+            var titleNode = doc.DocumentNode.SelectSingleNode("//h1[@id='firstHeading']");
+            string title = titleNode?.InnerText.Trim() ?? "No title found";
+
+            var contentDiv = doc.DocumentNode.SelectSingleNode("//div[@id='mw-content-text']");
+            var paragraphNodes = contentDiv?.SelectNodes(".//p");
+            var bodyText = new StringBuilder();
+
+            if (paragraphNodes != null)
             {
-                bodyText.Append(paragraphNode.InnerText);
-            }
-        }
-        //for links
-        var linkNodes = contentDiv?.SelectNodes(".//a[@href]");
-        List<string> links = new List<string>();
-        List<string> fullLinks = new List<string>();
-        if(linkNodes != null)
-        {
-            foreach(var linkNode in linkNodes )
-            {
-                string href = linkNode.GetAttributeValue("href", "");
-                if(href.StartsWith("/wiki/") && !href.Contains(":"))
+                foreach (var p in paragraphNodes)
                 {
-                    string temp = $"https://en.wikipedia.org{href}";
-                    fullLinks.Add(href);
-                }               
+                    bodyText.Append(p.InnerText);
+                }
             }
+
+            var linkNodes = contentDiv?.SelectNodes(".//a[@href]");
+            List<string> fullLinks = new List<string>();
+
+            if (linkNodes != null)
+            {
+                foreach (var linkNode in linkNodes)
+                {
+                    string href = linkNode.GetAttributeValue("href", "");
+                    if (href.StartsWith("//"))
+                    {
+                        href = "https:" + href;
+                    }
+                    else if (href.StartsWith("/wiki/"))
+                    {
+                        href = "https://en.wikipedia.org" + href;
+                    }
+                    fullLinks.Add(href);
+                }
+            }
+
+            Console.WriteLine($"Title: {title}");
+            Console.WriteLine($"Content: {bodyText.ToString().Substring(0, Math.Min(50, bodyText.Length))}");
+            Console.WriteLine($"Total Links: {fullLinks.Count}");
         }
-
-        Console.WriteLine($"Title: {title}");
-        Console.WriteLine($"Content: {bodyText.ToString().Substring(0, 50)}");
-        Console.WriteLine($"Total Links = {links.Count}");
-
-
-
+        else
+        {
+            Console.WriteLine($"Error: {response.StatusCode}");
+        }
     }
-    else
+    catch (Exception ex)
     {
-        Console.WriteLine("Error retrieving html");
+        Console.WriteLine($"Error: {ex.Message}");
     }
-
-}
-catch(Exception ex)
-{
-    Console.WriteLine($"Error!{ex.Message}");
 }
