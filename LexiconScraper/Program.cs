@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using System.Net.Http;
 using System.Text;
 using HtmlAgilityPack;
+using LexiconScraper.Entities;
 
 var builder = Host.CreateApplicationBuilder(args); 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -40,6 +41,7 @@ using (var scope = app.Services.CreateScope())
             var contentDiv = doc.DocumentNode.SelectSingleNode("//div[@id='mw-content-text']");
             var paragraphNodes = contentDiv?.SelectNodes(".//p");
             var bodyText = new StringBuilder();
+            List<string> fullLinks = new List<string>();
 
             if (paragraphNodes != null)
             {
@@ -48,9 +50,9 @@ using (var scope = app.Services.CreateScope())
                     bodyText.Append(p.InnerText);
                 }
             }
+            
 
             var linkNodes = contentDiv?.SelectNodes(".//a[@href]");
-            List<string> fullLinks = new List<string>();
 
             if (linkNodes != null)
             {
@@ -68,7 +70,21 @@ using (var scope = app.Services.CreateScope())
                     fullLinks.Add(href);
                 }
             }
-
+            var page = new Page
+            {
+                Title = title,
+                Url = url,
+                BodyText = bodyText.ToString(),
+                CrawledAt = DateTime.UtcNow,
+                Links = new List<PageLink>()
+            };
+            foreach (var link in fullLinks)
+            {
+                page.Links.Add(new PageLink { TargetUrl=link});
+            }
+            dbContext.Pages.Add(page);
+            await dbContext.SaveChangesAsync();
+            Console.WriteLine($"Saved in Db!");
             Console.WriteLine($"Title: {title}");
             Console.WriteLine($"Content: {bodyText.ToString().Substring(0, Math.Min(50, bodyText.Length))}");
             Console.WriteLine($"Total Links: {fullLinks.Count}");
